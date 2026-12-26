@@ -8,17 +8,15 @@ KL University Hyderabad – ECE Mini Project
 import tkinter as tk
 from tkinter import messagebox
 import numpy as np
-import threading
 import ttkbootstrap as ttk
 from ttkbootstrap.constants import *
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
 import matplotlib.pyplot as plt
-import matplotlib.animation as animation
 
 from gui.style import *
 from core.fir_filters import FIRFilterDesigner
 from core.plotting import make_overlay_comparison_figure
-from core.metrics import evaluate_filter
+from core.metrics import evaluate_filter, ensure_sampling_rate, format_metric
 
 
 class FilterSimulatorPage(tk.Frame):
@@ -110,8 +108,7 @@ class FilterSimulatorPage(tk.Frame):
                 return
 
             fr = self.state["filter_result"]
-            if not np.isclose(fr.spec.fs, self.state["fs"]):
-                raise ValueError("Signal and filter sampling frequencies must match.")
+            ensure_sampling_rate(fr, self.state["fs"])
             original = self.state["original"]
             noisy = self.state.get("noisy", original)
             t = self.state["t"]
@@ -127,7 +124,8 @@ class FilterSimulatorPage(tk.Frame):
             self._embed_fig(fig)
 
             self._status.configure(
-                text=f"✔ Filtering complete  |  SNR Δ={metrics.snr_after - metrics.snr_before:+.1f} dB",
+                text=f"✔ Filtering complete | aligned samples: {metrics.compared_samples}" if metrics.compared_samples
+                else "Filtering complete. Signal too short for aligned metrics.",
                 fg=C_GREEN)
 
         except Exception as ex:
@@ -138,11 +136,11 @@ class FilterSimulatorPage(tk.Frame):
         for w in self._metrics_frame.winfo_children():
             w.destroy()
         items = [
-            ("SNR Before", f"{m.snr_before:.2f} dB", C_ORANGE),
-            ("SNR After",  f"{m.snr_after:.2f} dB",  C_GREEN),
-            ("MSE",        f"{m.mse:.5f}",             C_ACCENT),
-            ("RMSE",       f"{m.rmse:.5f}",            C_ACCENT),
-            ("Noise Red.", f"{m.noise_reduction_pct:.1f}%", C_GREEN),
+            ("SNR Before", format_metric(m.snr_before, 2, " dB"), C_ORANGE),
+            ("SNR After",  format_metric(m.snr_after, 2, " dB"),  C_GREEN),
+            ("MSE",        format_metric(m.mse, 5),             C_ACCENT),
+            ("RMSE",       format_metric(m.rmse, 5),            C_ACCENT),
+            ("Error Red.", format_metric(m.noise_reduction_pct, 1, "%"), C_GREEN),
         ]
         for k, v, clr in items:
             row = tk.Frame(self._metrics_frame, bg=C_CARD)
@@ -176,12 +174,12 @@ class FilterSimulatorPage(tk.Frame):
         coefficients = self.state["filter_result"].coefficients
         signal = self.state.get("noisy", self.state["original"])
 
-        def _run():
+        try:
+            ensure_sampling_rate(self.state["filter_result"], self.state["fs"])
             from core.animations import FIRTapAnimation
-            anim = FIRTapAnimation(coefficients, signal[:200], speed=speed)
-            anim.run()
-
-        threading.Thread(target=_run, daemon=True).start()
+            FIRTapAnimation(coefficients, signal[:200], speed=speed).run(self)
+        except Exception as ex:
+            messagebox.showerror("Animation Error", str(ex))
 
     def _open_flow_animation(self):
         """Launch signal flow animation in a new window."""
@@ -198,9 +196,8 @@ class FilterSimulatorPage(tk.Frame):
         noisy = self.state.get("noisy", original)
         filtered = self.state["filtered"]
 
-        def _run():
+        try:
             from core.animations import SignalFlowAnimation
-            anim = SignalFlowAnimation(t, original, noisy, filtered)
-            anim.run()
-
-        threading.Thread(target=_run, daemon=True).start()
+            SignalFlowAnimation(t, original, noisy, filtered).run(self)
+        except Exception as ex:
+            messagebox.showerror("Animation Error", str(ex))

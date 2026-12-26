@@ -14,6 +14,7 @@ from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolb
 import matplotlib.pyplot as plt
 
 from gui.style import *
+from core.metrics import format_metric
 from core.fir_filters import FIRFilterDesigner, FIRFilterSpec, WINDOW_LABELS, FILTER_LABELS
 from core.plotting import (make_frequency_response_figure, make_impulse_step_figure,
                             make_pole_zero_figure)
@@ -117,8 +118,9 @@ class FIRDesignerPage(tk.Frame):
         r = self._result
         items = [
             ("Order", str(len(r.coefficients) - 1)),
-            ("Passband Ripple", f"{r.passband_ripple_db:.4f} dB"),
-            ("Stopband Atten.", f"{r.stopband_atten_db:.2f} dB"),
+            ("Passband Ripple", format_metric(r.passband_ripple_db, 4, " dB")),
+            ("Stopband Atten.", format_metric(r.stopband_atten_db, 2, " dB")),
+            ("Transition Width", format_metric(r.transition_width_hz, 2, " Hz")),
             ("Design Time", f"{r.design_time_ms:.3f} ms"),
         ]
         for k, v in items:

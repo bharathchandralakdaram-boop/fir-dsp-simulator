@@ -1,6 +1,6 @@
 # FIR DSP Simulator
 
-An educational Python desktop application for designing, simulating and analyzing linear-phase finite impulse response (FIR) filters using the window method.
+An interactive Python-based DSP simulator for designing and analyzing linear-phase FIR filters using windowing techniques, frequency analysis, signal visualization and performance benchmarking.
 
 Developed as a group B.Tech Electronics and Communication Engineering (ECE) mini-project at KL University Hyderabad, Aziznagar Campus.
 
@@ -13,7 +13,7 @@ Developed as a group B.Tech Electronics and Communication Engineering (ECE) mini
 - Apply causal FIR filtering using SciPy and inspect original, noisy and filtered signals.
 - Explore FFT, Welch power spectral density and spectrograms.
 - Compare window responses and view a performance dashboard with design-time and signal-error metrics.
-- Export PDF reports, CSV data and PNG plots. Experimental tap and signal-flow animations are also included.
+- Export PDF reports, CSV data and PNG plots. Interactive tap and signal-flow animations visualize full-filter convolution and causal output.
 
 ## Technology stack
 
@@ -32,7 +32,7 @@ This is a local desktop application, not a web application. It does not require 
 
 Install Python 3.12 with Tk support. On Debian/Ubuntu, if your Python installation lacks Tk, install the matching Tk package (typically `sudo apt install python3-tk`). On Windows, use a Python installation with Tcl/Tk support.
 
-Clone the repository after the proposed source layout is published, or extract the prepared source package and open its directory:
+Clone the repository and open its directory:
 
 ```bash
 git clone https://github.com/bharathchandralakdaram-boop/fir-dsp-simulator.git
@@ -72,7 +72,7 @@ Use `python3` instead of `python` if that is your system's Python command. The a
 5. Open **Filtering Simulation** and run filtering.
 6. Use **Frequency Analysis** and **Window Comparison** to inspect the spectral characteristics and compare windows. Use the dashboard or export panel as needed.
 
-The cutoff must lie strictly between 0 and the Nyquist frequency (half the sampling frequency). For band filters the low cutoff must be below the high cutoff. Filter order N produces N+1 coefficients; high-pass and band-stop filters in this implementation require even order. Use the same sampling frequency for the signal and filter.
+The cutoff must lie strictly between 0 and the Nyquist frequency (half the sampling frequency). For band filters the low cutoff must be below the high cutoff. Filter order N (1–256) produces N+1 coefficients; high-pass and band-stop filters in this implementation require even order. Use the same sampling frequency for the signal and filter. Signal records are limited to 2–200,000 samples for interactive responsiveness.
 
 For the example, the causal 65-tap filter has a nominal delay of 32 samples (32 ms at 1 kHz). The spectral plots and magnitude responses are useful for interpreting the filter behavior. See the accuracy notes below before interpreting the dashboard scores.
 
@@ -92,7 +92,9 @@ fir-dsp-simulator/
 ├── reports/                # PDF report builder
 │   └── pdf_report.py
 ├── tests/
-│   └── test_dsp.py         # Numerical and export regression checks
+│   ├── test_dsp.py         # Numerical and export regression checks
+│   ├── test_reliability.py # Delay, validation and animation data
+│   └── test_gui_smoke.py   # Optional desktop smoke test
 ├── docs/
 │   └── REVIEW.md           # Audit and remaining limitations
 ├── requirements.txt
@@ -108,18 +110,31 @@ Run the headless regression checks (a GUI display is not required):
 python -m unittest discover -s tests -v
 ```
 
-The checks cover all sixteen filter/window combinations, coefficient symmetry and selected pass/stop frequencies, validation, FFT amplitude, group-delay frequency grid, short spectrograms, filtering and PDF creation. The GUI itself requires a separate interactive smoke test.
+The 14 headless tests cover the 16 filter/window combinations, filter validity, FFT amplitude, group-delay frequency grid, short spectrograms, delay-compensated metrics, measured transitions, full-tap convolution, animation frame data and PDF generation.
+
+For the optional desktop smoke test (requires Tk, ttkbootstrap and a display; skipped otherwise):
+
+```bash
+python -m unittest discover -s tests -p test_gui_smoke.py -v
+```
+
+## Example output
+
+![Actual magnitude, phase and group-delay plot from the simulator](docs/example-response.png)
+
+Example generated with an order-64 Hamming low-pass FIR filter (1 kHz sample rate, 100 Hz cutoff). This is real program output, not a screenshot of the desktop interface.
 
 ## Accuracy and limitations
 
-- The application currently compares the delayed causal output with the undelayed reference in its SNR/MSE/RMSE and noise-reduction metrics. These results include phase delay and startup transients; they should not be interpreted as pure noise-reduction measurements.
-- Reported passband ripple and stopband attenuation use approximate frequency masks. The displayed transition width is a heuristic, not an independently measured -3 dB/-30 dB width.
-- The reported execution-time metric is coefficient design time, not filtering runtime.
-- The tap animation displays only the first 16 coefficients, so it is not a complete convolution of longer filters. Animations need desktop validation.
-- Uniform and random noise modes use amplitude, while Gaussian noise uses target SNR; random realizations vary.
-- PDF generation has been tested headlessly. CSV and PNG action buttons and GUI workflows have not been interactively verified. The PDF uses a fixed conclusion; read the actual experiment values rather than treating its conclusion as an automatic ranking.
+- Performance metrics compare matching reference samples after compensating for nominal FIR delay and discarding the startup transient. Half-sample delays use 2× polyphase interpolation with additional edge trimming; this is an approximation particularly near Nyquist.
+- Output waveforms remain causal and intentionally show physical filter latency. Error-power reduction includes any change to desired signal content, not only noise. A noiseless or too-short record has undefined metrics marked N/A; perfect nonzero reference reconstruction has infinite SNR.
+- Transition width is measured by interpolating the nearest -3 dB and -30 dB response crossings around each design edge. For two-edge filters, the widest edge is reported; missing crossings are N/A. Passband ripple and stopband attenuation use a fixed 15% adjacent-band margin, independent of the selected window. These are educational measurement conventions, not guaranteed engineering specifications.
+- The reported design time is coefficient calculation time, not filtering runtime. The nominal group delay is N/2 samples; group delay at spectral nulls is undefined.
+- Tap animation displays up to 16 products at once but computes output with every coefficient. The flow animation shows causal output and input-minus-output, not isolated removed noise.
+- Uniform and random noise modes use amplitude; Gaussian noise uses a target SNR. Square and triangle waves can include aliased harmonics at limited sampling rates.
+- PDF generation and animation figure data have been tested headlessly. Interactive Tk windows and CSV/PNG buttons still require verification on a desktop with dependencies installed.
 
-See [the source review](docs/REVIEW.md) for remaining work.
+See [the source review](docs/REVIEW.md) for measurement details and testing notes.
 
 ## Team and acknowledgement
 

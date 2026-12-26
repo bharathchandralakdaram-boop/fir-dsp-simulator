@@ -8,6 +8,8 @@ import io
 import os
 import datetime
 import numpy as np
+from xml.sax.saxutils import escape
+from core.metrics import format_metric
 
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
@@ -73,7 +75,7 @@ def _make_header_table(styles):
         [Paragraph("FIR Filter DSP Simulator", styles["title"]),
          Paragraph(f"Report Date: {datetime.date.today()}", styles["body"])],
     ]
-    tbl = Table(data, colWidths=[12 * cm, 6 * cm])
+    tbl = Table(data, colWidths=[10.5 * cm, 6 * cm])
     tbl.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), CLR_DARK),
         ("TEXTCOLOR",  (0, 0), (-1, -1), CLR_TEXT),
@@ -88,9 +90,9 @@ def _make_header_table(styles):
 
 
 def _dict_table(data_dict: dict, styles, col_widths=None):
-    col_widths = col_widths or [8 * cm, 10 * cm]
-    rows = [[Paragraph(str(k), styles["body"]),
-             Paragraph(str(v), styles["mono"])]
+    col_widths = col_widths or [6.5 * cm, 10 * cm]
+    rows = [[Paragraph(escape(str(k)), styles["body"]),
+             Paragraph(escape(str(v)), styles["mono"])]
             for k, v in data_dict.items()]
     tbl = Table(rows, colWidths=col_widths)
     tbl.setStyle(TableStyle([
@@ -206,7 +208,7 @@ def generate_pdf(filepath: str, state: dict,
         perf = {
             "Passband Ripple":     f"{fr.passband_ripple_db:.4f} dB",
             "Stopband Attenuation": f"{fr.stopband_atten_db:.2f} dB",
-            "Transition Width":    f"{fr.transition_width_hz:.2f} Hz",
+            "Transition Width":    format_metric(fr.transition_width_hz, 2, " Hz"),
         }
         story.append(_dict_table(perf, styles))
     else:
@@ -218,8 +220,6 @@ def generate_pdf(filepath: str, state: dict,
     if fr:
         story.append(Paragraph("3. Frequency Response", styles["section"]))
         try:
-            import matplotlib
-            matplotlib.use("Agg")
             import matplotlib.pyplot as plt
             from core.plotting import make_frequency_response_figure
             fig = make_frequency_response_figure(
@@ -272,7 +272,8 @@ def generate_pdf(filepath: str, state: dict,
                 str(len(res.coefficients)),
                 f"{res.design_time_ms:.3f}",
             ])
-        tbl = Table(rows, colWidths=[3.5 * cm] * 5)
+        rows[0] = [Paragraph(escape(x), styles["body"]) for x in rows[0]]
+        tbl = Table(rows, colWidths=[3.3 * cm] * 5)
         tbl.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), CLR_ACCENT),
             ("TEXTCOLOR",  (0, 0), (-1, 0), colors.white),
@@ -289,17 +290,32 @@ def generate_pdf(filepath: str, state: dict,
     # ── Conclusion ─────────────────────────────────────────────────────────────
     story.append(PageBreak())
     story.append(Paragraph("6. Conclusion", styles["section"]))
-    story.append(Paragraph(
-        "This project successfully designed, simulated, and analyzed Linear Phase FIR "
-        "Filters for signal processing applications. Four window techniques—Hanning, "
-        "Hamming, Blackman, and Kaiser—were compared across Low Pass, High Pass, Band "
-        "Pass, and Band Stop configurations. The Blackman window demonstrated superior "
-        "stopband attenuation, while the Hamming window offered a practical balance "
-        "between main-lobe width and sidelobe attenuation. The Kaiser window provided "
-        "flexibility through its adjustable β parameter. The software platform enables "
-        "real-time interactive DSP education and serves as a professional-grade signal "
-        "processing laboratory simulator.",
-        styles["body"]))
+    conclusion = []
+    if fr:
+        conclusion.append(
+            f"The selected {fr.spec.window} {fr.spec.filter_type} filter has "
+            f"{len(fr.coefficients)} taps. Measured transition width: "
+            f"{format_metric(fr.transition_width_hz, 2, ' Hz')}; "
+            f"stopband attenuation over the specified mask: "
+            f"{format_metric(fr.stopband_atten_db, 2, ' dB')}.")
+    if metrics_dict:
+        conclusion.append("Delay-aligned experiment: SNR before/after "
+            f"{metrics_dict.get('SNR Before (dB)', 'N/A')} / "
+            f"{metrics_dict.get('SNR After (dB)', 'N/A')} dB; "
+            f"MSE {metrics_dict.get('MSE', 'N/A')}; "
+            f"compared samples {metrics_dict.get('Compared Samples', 'N/A')}.")
+    if window_results:
+        valid = [(n, r) for n, r in window_results.items()
+                 if np.isfinite(r.stopband_atten_db)]
+        if valid:
+            name, result = max(valid, key=lambda pair: pair[1].stopband_atten_db)
+            conclusion.append(f"For this specification only, {name} has the highest "
+                f"measured stopband attenuation ({result.stopband_atten_db:.2f} dB).")
+    if not conclusion:
+        conclusion.append("No experiment data was available at export time.")
+    conclusion.append("Window choice depends on the particular filter and trade-offs; "
+                      "missing metrics are reported as N/A.")
+    story.append(Paragraph(escape(" ".join(conclusion)), styles["body"]))
 
     story.append(Spacer(1, 0.5 * cm))
     story.append(HRFlowable(width="100%", thickness=0.5,

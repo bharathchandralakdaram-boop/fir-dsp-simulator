@@ -130,7 +130,7 @@ class AboutPage(tk.Frame):
             "  • Animated convolution visualization (FIR tap simulation)\n"
             "  • Comprehensive frequency analysis (FFT, PSD, Spectrogram, Group Delay)\n"
             "  • Side-by-side window function comparison with ranking\n"
-            "  • Performance metrics: SNR, MSE, RMSE, Noise Reduction %, Passband Ripple, "
+            "  • Performance metrics: SNR, MSE, RMSE, Delay-aligned Error Power Reduction %, Passband Ripple, "
             "Stopband Attenuation\n"
             "  • Professional PDF / CSV / PNG export capabilities\n\n"
             "The software resembles a MATLAB DSP Toolbox and serves as an educational "

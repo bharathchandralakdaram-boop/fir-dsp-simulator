@@ -12,25 +12,38 @@ class SignalGenerator:
     """Generates various test signals with optional noise."""
 
     def __init__(self, fs: float = 1000.0, duration: float = 1.0):
-        self.fs = fs
-        self.duration = duration
-        self.t = np.linspace(0, duration, int(fs * duration), endpoint=False)
+        self.update(fs, duration)
 
     def update(self, fs: float, duration: float):
+        if not np.isfinite(fs) or not np.isfinite(duration) or fs <= 0 or duration <= 0:
+            raise ValueError("Sampling frequency and duration must be finite and positive.")
+        count = fs * duration
+        if not np.isfinite(count) or not 2 <= count <= 200000:
+            raise ValueError("Choose parameters producing between 2 and 200,000 samples.")
         self.fs = fs
         self.duration = duration
-        self.t = np.linspace(0, duration, int(fs * duration), endpoint=False)
+        self.t = np.arange(int(count), dtype=float) / fs
+
+    def _validate_tone(self, amplitude, frequency):
+        if not np.isfinite(amplitude) or abs(amplitude) > 1e12:
+            raise ValueError("Amplitude must be finite and within ±1e12.")
+        if not np.isfinite(frequency) or not 0 <= frequency < self.fs / 2:
+            raise ValueError("Frequency must be non-negative and below Nyquist.")
 
     def sine_wave(self, amplitude: float = 1.0, frequency: float = 50.0) -> np.ndarray:
+        self._validate_tone(amplitude, frequency)
         return amplitude * np.sin(2 * np.pi * frequency * self.t)
 
     def cosine_wave(self, amplitude: float = 1.0, frequency: float = 50.0) -> np.ndarray:
+        self._validate_tone(amplitude, frequency)
         return amplitude * np.cos(2 * np.pi * frequency * self.t)
 
     def square_wave(self, amplitude: float = 1.0, frequency: float = 50.0) -> np.ndarray:
+        self._validate_tone(amplitude, frequency)
         return amplitude * sp_signal.square(2 * np.pi * frequency * self.t)
 
     def triangle_wave(self, amplitude: float = 1.0, frequency: float = 50.0) -> np.ndarray:
+        self._validate_tone(amplitude, frequency)
         return amplitude * sp_signal.sawtooth(2 * np.pi * frequency * self.t, 0.5)
 
     def composite_signal(self, components: list) -> np.ndarray:
@@ -62,6 +75,8 @@ class NoiseGenerator:
     @staticmethod
     def gaussian_noise(signal: np.ndarray, snr_db: float = 20.0) -> np.ndarray:
         """Add Gaussian noise to achieve the target SNR in dB."""
+        if not np.isfinite(snr_db) or not -120 <= snr_db <= 120:
+            raise ValueError("Gaussian SNR must be between -120 and 120 dB.")
         signal_power = np.mean(signal ** 2)
         snr_linear = 10 ** (snr_db / 10.0)
         noise_power = signal_power / snr_linear
@@ -71,11 +86,15 @@ class NoiseGenerator:
     @staticmethod
     def white_noise(length: int, amplitude: float = 0.1) -> np.ndarray:
         """White noise with uniform spectrum."""
+        if not np.isfinite(amplitude) or not 0 <= amplitude <= 1e12:
+            raise ValueError("Noise amplitude must be between 0 and 1e12.")
         return amplitude * np.random.uniform(-1, 1, length)
 
     @staticmethod
     def random_noise(length: int, amplitude: float = 0.1) -> np.ndarray:
         """Random noise (standard normal scaled)."""
+        if not np.isfinite(amplitude) or not 0 <= amplitude <= 1e12:
+            raise ValueError("Noise amplitude must be between 0 and 1e12.")
         return amplitude * np.random.randn(length)
 
     @staticmethod
