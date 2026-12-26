@@ -67,7 +67,7 @@ class SignalGeneratorPage(tk.Frame):
             ("Amplitude", "1.0"),
             ("Frequency (Hz)", "50"),
             ("Sampling Freq (Hz)", "1000"),
-            ("Duration (s)", "0.1"),
+            ("Duration (s)", "1.0"),
         ]
         self._entries = {}
         for label, default in params:
@@ -129,7 +129,7 @@ class SignalGeneratorPage(tk.Frame):
         try:
             return float(self._entries[key].get())
         except ValueError:
-            return default
+            raise ValueError(f"{key} must be a number.")
 
     def _generate(self):
         try:
@@ -139,27 +139,25 @@ class SignalGeneratorPage(tk.Frame):
             dur  = self._get_float("Duration (s)", 0.1)
             sig_type = self._sig_type.get().lower()
 
-            self._gen.update(fs, dur)
-            t = self._gen.get_time_axis()
+            gen = SignalGenerator(fs, dur)
+            t = gen.get_time_axis()
 
             if sig_type == "sine":
-                sig = self._gen.sine_wave(amp, freq)
+                sig = gen.sine_wave(amp, freq)
             elif sig_type == "cosine":
-                sig = self._gen.cosine_wave(amp, freq)
+                sig = gen.cosine_wave(amp, freq)
             elif sig_type == "square":
-                sig = self._gen.square_wave(amp, freq)
+                sig = gen.square_wave(amp, freq)
             elif sig_type == "triangle":
-                sig = self._gen.triangle_wave(amp, freq)
+                sig = gen.triangle_wave(amp, freq)
             else:  # composite
                 components = [
                     {"type": "sine",   "amplitude": amp,       "frequency": freq},
                     {"type": "cosine", "amplitude": amp * 0.5, "frequency": freq * 2},
                     {"type": "sine",   "amplitude": amp * 0.3, "frequency": freq * 3},
                 ]
-                sig = self._gen.composite_signal(components)
+                sig = gen.composite_signal(components)
 
-            self._t = t
-            self._original = sig
 
             # Noise
             noise_type = self._noise_type.get().lower()
@@ -174,6 +172,7 @@ class SignalGeneratorPage(tk.Frame):
                 noise = np.zeros(len(sig))
 
             self._noisy = self._noise_gen.add_noise(sig, noise)
+            self._t, self._original, self._gen = t, sig, gen
 
             self._plot()
             self._status.configure(text=f"✔ Signal generated  |  N={len(t)} samples",

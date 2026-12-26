@@ -16,6 +16,7 @@ from gui.style import *
 from core.fir_filters import (FIRFilterDesigner, FIRFilterSpec,
                                WINDOW_NAMES, WINDOW_LABELS, FILTER_LABELS)
 from core.plotting import make_window_comparison_figure
+from core.metrics import format_metric
 
 
 class WindowComparisonPage(tk.Frame):
@@ -154,28 +155,28 @@ class WindowComparisonPage(tk.Frame):
 
         # rank by stopband attenuation (higher is better)
         sorted_wins = sorted(self._results.items(),
-                             key=lambda kv: kv[1].stopband_atten_db,
+                             key=lambda kv: kv[1].stopband_atten_db if np.isfinite(kv[1].stopband_atten_db) else -np.inf,
                              reverse=True)
         colors_rank = [C_GREEN, C_ACCENT, C_ORANGE, C_RED]
 
         for rank, (name, result) in enumerate(sorted_wins, 1):
             tree.insert("", "end", values=(
                 name.capitalize(),
-                f"{result.passband_ripple_db:.4f}",
-                f"{result.stopband_atten_db:.2f}",
+                format_metric(result.passband_ripple_db, 4),
+                format_metric(result.stopband_atten_db),
                 f"{result.design_time_ms:.3f}",
                 len(result.coefficients),
-                f"#{rank}",
+                f"#{rank}" if np.isfinite(result.stopband_atten_db) else "N/A",
             ))
 
         tree.pack(fill="both", expand=True)
 
         # Highlight best
-        best_name = sorted_wins[0][0].capitalize()
+        best_name = sorted_wins[0][0].capitalize() if np.isfinite(sorted_wins[0][1].stopband_atten_db) else "N/A"
         best_val = sorted_wins[0][1].stopband_atten_db
         tk.Label(frm,
                  text=f"🏆  Best Window: {best_name}  |  "
-                      f"Stopband Attenuation: {best_val:.2f} dB",
+                      f"Stopband Attenuation: {format_metric(best_val, 2, ' dB')}",
                  font=("Segoe UI", 11, "bold"), fg=C_GREEN, bg=C_BG).pack(pady=8)
 
     def _plot_window_shapes(self):
@@ -239,18 +240,18 @@ class WindowComparisonPage(tk.Frame):
             # Phase
             axes[1].plot(result.w, result.phase_deg,
                          label=name.capitalize(), color=clr, linewidth=1.0)
-            # Impulse response (first 64 samples)
+            # Impulse response (all samples)
             h = result.impulse_response
-            axes[2].plot(h[:64], label=name.capitalize(), color=clr,
+            axes[2].plot(h, label=name.capitalize(), color=clr,
                          linewidth=1.0, alpha=0.85)
 
         # Group delay bar
-        gd_avgs = [np.mean(np.abs(r.group_delay)) for r in self._results.values()]
+        gd_avgs = [(len(r.coefficients)-1)/2 for r in self._results.values()]
         names = [n.capitalize() for n in self._results.keys()]
         axes[3].bar(names, gd_avgs, color=colors[:len(names)], alpha=0.8)
 
         titles = ["Magnitude Response (dB)", "Phase Response (°)",
-                  "Impulse Response", "Avg Group Delay (samples)"]
+                  "Impulse Response", "Nominal Group Delay (samples)"]
         for ax, title in zip(axes, titles):
             ax.set_facecolor("#161b22")
             ax.set_title(title, color=C_TEXT, fontsize=9, fontweight='bold')
@@ -258,7 +259,7 @@ class WindowComparisonPage(tk.Frame):
             for sp in ax.spines.values():
                 sp.set_edgecolor(C_BORDER)
             ax.grid(True, color=C_BORDER, linewidth=0.4, alpha=0.6)
-            if title != "Avg Group Delay (samples)":
+            if title != "Nominal Group Delay (samples)":
                 ax.legend(fontsize=8, facecolor="#161b22", labelcolor=C_TEXT)
 
         axes[0].set_ylim(-110, 5)

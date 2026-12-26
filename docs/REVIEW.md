@@ -27,7 +27,7 @@ Original headless run in Python 3.12.16 (NumPy 2.3.5, SciPy 1.17.0, Matplotlib 3
 - Invalidate filtered state when a new signal/filter is saved, save actual generator sampling rate, guard sampling mismatch in filtering, and use shared state for signal-flow animation.
 - Added six headless regression tests, including all sixteen window/filter pairings and PDF file creation. All passed in the audit runtime. GUI-related changes are code-reviewed only, not interactively tested.
 
-## Remaining issues / next steps
+## Issues remaining after the first review (historical)
 
 | Priority | Location | Concern / next step |
 |---|---|---|
@@ -41,3 +41,11 @@ Original headless run in Python 3.12.16 (NumPy 2.3.5, SciPy 1.17.0, Matplotlib 3
 | Low | Project docs | Add real GUI screenshots, demo recording, CI and release packaging after interactive validation. Confirm license, dated academic details and team consent before changing credits. |
 
 No remote GitHub changes, branch, PR or deletion have been made. The original ZIP was kept intact. The proposed package is a review candidate, not a claim of a fully production-ready application.
+
+## Follow-up reliability update
+
+The second review fixes the delay-sensitive metrics, actual transition-width measurement, coefficient timing label, nominal group delay, signal input validation, sample clock, sampling-rate guard, and misleading fixed PDF conclusion. Animations now use Tk's main thread and explicit FigureCanvasTkAgg, calculate all taps, avoid global backend changes, and reset their data on repeat. The dashboard ranks windows by minimum aligned MSE; undefined measures are N/A. Impulse/step plots show complete responses. The README documents measurement conventions and limits.
+
+Fourteen headless tests passed in Python 3.12, including integer and fractional delay alignment, no-noise/short-signal cases, measured response crossings, signal validation, all-tap animation frame calculations and full signal-flow reveal. The optional desktop smoke test is provided but was skipped in the audit runtime, which lacks a display and ttkbootstrap. The original ZIP remains unchanged. Remaining items: perform interactive desktop and export QA, record genuine GUI screenshots, confirm license with team, and consider CI and release packaging.
+
+The numerical example uses a 50 Hz clean sine and a deterministic 350 Hz interference tone at 1 kHz, with a 100 Hz Hamming low-pass filter, order 64. The aligned experiment reports SNR before about 7.97 dB, SNR after about 70.89 dB, and 936 compared samples. Values depend on the input and should not be treated as general guarantees.

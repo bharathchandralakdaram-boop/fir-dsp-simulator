@@ -5,11 +5,10 @@ KL University Hyderabad – ECE Mini Project
 """
 
 import numpy as np
-import matplotlib
-matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.gridspec as gridspec
 from matplotlib.figure import Figure
+from core.metrics import format_metric
 
 # ── Shared dark style parameters ───────────────────────────────────────────────
 DARK_BG   = "#0d1117"
@@ -84,7 +83,7 @@ def make_frequency_response_figure(w: np.ndarray, magnitude_db: np.ndarray,
     axes[0].set_ylabel("Magnitude (dB)")
     axes[0].set_xlabel("Frequency (Hz)")
     axes[0].axhline(-3, color=RED, linestyle='--', linewidth=0.8, label="-3 dB")
-    axes[0].axhline(-40, color=ORANGE, linestyle='--', linewidth=0.8, label="-40 dB")
+    axes[0].axhline(-30, color=ORANGE, linestyle='--', linewidth=0.8, label="-30 dB")
     axes[0].legend(fontsize=8, facecolor=PANEL_BG, labelcolor=TEXT_CLR)
     axes[0].set_ylim(-100, 5)
 
@@ -109,13 +108,13 @@ def make_impulse_step_figure(impulse: np.ndarray,
     fig, axes = plt.subplots(1, 2, figsize=(10, 4), dpi=100)
 
     n = np.arange(len(impulse))
-    axes[0].stem(n[:64], impulse[:64], linefmt='C0-',
+    axes[0].stem(n, impulse, linefmt='C0-',
                  markerfmt='C0o', basefmt='grey')
     axes[0].set_title("Impulse Response", fontsize=10, fontweight='bold')
     axes[0].set_xlabel("Sample (n)")
     axes[0].set_ylabel("h[n]")
 
-    axes[1].plot(n[:128], step[:128], color=GREEN, linewidth=1.3)
+    axes[1].plot(n, step, color=GREEN, linewidth=1.3)
     axes[1].set_title("Step Response", fontsize=10, fontweight='bold')
     axes[1].set_xlabel("Sample (n)")
     axes[1].set_ylabel("y[n]")
@@ -161,13 +160,13 @@ def make_window_comparison_figure(windows_data: dict) -> Figure:
     names = [n.capitalize() for n in windows_data.keys()]
     attens = [r.stopband_atten_db for r in windows_data.values()]
     bar_colors = colors[:len(names)]
-    bars = axes[1].bar(names, attens, color=bar_colors, alpha=0.85, width=0.5)
+    bars = axes[1].bar(names, [a if np.isfinite(a) else 0 for a in attens], color=bar_colors, alpha=0.85, width=0.5)
     axes[1].set_title("Stopband Attenuation by Window", fontsize=11, fontweight='bold')
     axes[1].set_xlabel("Window Type")
     axes[1].set_ylabel("Attenuation (dB)")
     for bar, val in zip(bars, attens):
         axes[1].text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 0.5,
-                     f"{val:.1f} dB", ha='center', va='bottom',
+                     format_metric(val, 1, " dB"), ha='center', va='bottom',
                      color=TEXT_CLR, fontsize=8)
 
     _apply_dark(fig, axes)
@@ -207,7 +206,7 @@ def make_overlay_comparison_figure(t: np.ndarray, original: np.ndarray,
     fig, ax = plt.subplots(figsize=(12, 5), dpi=100)
     ax.plot(t, noisy, color=ORANGE, linewidth=0.7, alpha=0.7, label="Noisy")
     ax.plot(t, original, color=TEAL, linewidth=1.0, alpha=0.6, label="Original")
-    ax.plot(t, filtered, color=ACCENT, linewidth=1.4, label="Filtered")
+    ax.plot(t, filtered, color=ACCENT, linewidth=1.4, label="Filtered (causal)")
     ax.set_title("Before vs After Filtering", fontsize=12, fontweight='bold')
     ax.set_xlabel("Time (s)")
     ax.set_ylabel("Amplitude")

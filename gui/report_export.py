@@ -59,7 +59,7 @@ class ReportExportPage(tk.Frame):
                  text="Generate a comprehensive professional PDF report containing:\n"
                       "  • Project details and team information\n"
                       "  • Filter design parameters\n"
-                      "  • Performance metrics (SNR, MSE, RMSE, Noise Reduction)\n"
+                      "  • Performance metrics (SNR, MSE, RMSE, Error Power Reduction)\n"
                       "  • Frequency response, signal comparison, and window comparison graphs\n"
                       "  • Conclusion and analysis",
                  font=FONT_BODY, fg=C_TEXT, bg=C_CARD,
@@ -106,7 +106,8 @@ class ReportExportPage(tk.Frame):
             metrics_dict = None
             if (fr and self.state.get("original") is not None
                     and self.state.get("filtered") is not None):
-                from core.metrics import evaluate_filter
+                from core.metrics import evaluate_filter, ensure_sampling_rate
+                ensure_sampling_rate(fr, self.state["fs"])
                 m = evaluate_filter(
                     self.state["original"],
                     self.state.get("noisy", self.state["original"]),
@@ -167,6 +168,7 @@ class ReportExportPage(tk.Frame):
                 return
             t = self.state["t"]
             orig = self.state["original"]
+            ensure_sampling_rate(fr, self.state["fs"])
             noisy = self.state.get("noisy", orig)
             filt = self.state.get("filtered", np.zeros_like(orig))
             with open(path, "w", newline="") as f:
@@ -243,7 +245,8 @@ class ReportExportPage(tk.Frame):
             if not path:
                 return
 
-            from core.metrics import evaluate_filter
+            from core.metrics import evaluate_filter, ensure_sampling_rate
+            ensure_sampling_rate(fr, self.state["fs"])
             noisy = self.state.get("noisy", orig)
             filt = self.state.get("filtered")
             if filt is None:
@@ -377,8 +380,6 @@ class ReportExportPage(tk.Frame):
             if not folder:
                 return
 
-            import matplotlib
-            matplotlib.use("Agg")
             import matplotlib.pyplot as plt
 
             fr   = self.state.get("filter_result")

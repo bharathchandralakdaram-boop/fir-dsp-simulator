@@ -20,6 +20,9 @@ Guides:
 import sys
 import os
 import tkinter as tk
+import matplotlib
+# Figures are embedded explicitly with FigureCanvasTkAgg.
+matplotlib.use("Agg")
 import ttkbootstrap as ttk
 from ttkbootstrap.constants import *
 

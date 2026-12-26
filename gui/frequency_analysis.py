@@ -148,7 +148,7 @@ class FrequencyAnalysisPage(tk.Frame):
             fig, ax = plt.subplots(figsize=(9, 4), dpi=95)
             fig.patch.set_facecolor(C_BG)
             ax.set_facecolor("#161b22")
-            im = ax.pcolormesh(t, f, Sxx, shading='gouraud', cmap='inferno')
+            im = ax.pcolormesh(t, f, Sxx, shading='auto', cmap='inferno')
             cb = fig.colorbar(im, ax=ax)
             cb.set_label("Power (dB)", color=C_TEXT_DIM)
             cb.ax.yaxis.set_tick_params(color=C_TEXT_DIM)
@@ -172,8 +172,7 @@ class FrequencyAnalysisPage(tk.Frame):
             if fr is None:
                 messagebox.showwarning("No Filter", "Design a filter first.")
                 return
-            fs = self.state.get("fs", 1000.0)
-            freqs, gd = compute_group_delay(fr.coefficients, fs)
+            freqs, gd = fr.w, fr.group_delay
             fig, ax = plt.subplots(figsize=(9, 4), dpi=95)
             fig.patch.set_facecolor(C_BG)
             ax.set_facecolor("#161b22")
@@ -214,7 +213,7 @@ class FrequencyAnalysisPage(tk.Frame):
 
             # Spectrogram
             f_s, t_s, Sxx = compute_spectrogram(sig, fs)
-            axes[2].pcolormesh(t_s, f_s, Sxx, shading='gouraud', cmap='magma')
+            axes[2].pcolormesh(t_s, f_s, Sxx, shading='auto', cmap='magma')
             axes[2].set_title("Spectrogram", color=C_TEXT, fontsize=9, fontweight='bold')
 
             # Group delay or frequency response

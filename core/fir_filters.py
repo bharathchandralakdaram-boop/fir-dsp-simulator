@@ -58,14 +58,15 @@ class FIRFilterDesigner:
         design_time_ms = (t1 - t0) * 1000.0
 
         # Frequency response
-        w, H = sp_signal.freqz(coefficients, worN=2048, fs=spec.fs)
+        w, H = sp_signal.freqz(coefficients, worN=8192, fs=spec.fs, include_nyquist=True)
         magnitude = np.abs(H)
         magnitude_db = 20 * np.log10(np.maximum(magnitude, 1e-10))
         phase_deg = np.angle(H, deg=True)
-        phase_unwrapped = np.unwrap(np.angle(H))
 
         # Group delay
-        _, gd = sp_signal.group_delay((coefficients, [1.0]), w=w, fs=spec.fs)
+        # Symmetric FIR has constant delay except at spectral nulls.
+        gd = np.full_like(w, (len(coefficients) - 1) / 2)
+        gd[magnitude < 1e-8] = np.nan
 
         # Impulse and step response
         impulse = np.zeros(len(coefficients) * 2)
@@ -102,8 +103,8 @@ class FIRFilterDesigner:
         """Compute FIR coefficients using scipy.signal.firwin."""
         if not np.isfinite(spec.fs) or spec.fs <= 0:
             raise ValueError("Sampling frequency must be positive.")
-        if not isinstance(spec.order, (int, np.integer)) or spec.order < 1:
-            raise ValueError("Filter order must be a positive integer.")
+        if not isinstance(spec.order, (int, np.integer)) or not 1 <= spec.order <= 256:
+            raise ValueError("Filter order must be an integer from 1 to 256.")
         if spec.filter_type not in FILTER_TYPES:
             raise ValueError(f"Unknown filter type: {spec.filter_type}")
         if spec.window not in WINDOW_NAMES:
@@ -130,37 +131,55 @@ class FIRFilterDesigner:
         return sp_signal.firwin(spec.order + 1, cutoff, window=window,
                                 pass_zero=spec.filter_type, fs=spec.fs)
 
-    def _compute_metrics(self, spec: FIRFilterSpec, w: np.ndarray,
-                         mag_db: np.ndarray):
-        """Estimate passband ripple, stopband attenuation, transition width."""
-        nyq = spec.fs / 2.0
-        try:
-            if spec.filter_type == "lowpass":
-                pb_mask = w <= spec.cutoff * 0.85
-                sb_mask = w >= spec.cutoff * 1.15
-            elif spec.filter_type == "highpass":
-                pb_mask = w >= spec.cutoff * 1.15
-                sb_mask = w <= spec.cutoff * 0.85
-            elif spec.filter_type == "bandpass":
-                pb_mask = (w >= spec.cutoff * 1.05) & (w <= spec.cutoff_high * 0.95)
-                sb_mask = (w <= spec.cutoff * 0.85) | (w >= spec.cutoff_high * 1.15)
-            else:  # bandstop
-                pb_mask = (w <= spec.cutoff * 0.85) | (w >= spec.cutoff_high * 1.15)
-                sb_mask = (w >= spec.cutoff * 1.05) & (w <= spec.cutoff_high * 0.95)
+    def _compute_metrics(self, spec, w, mag_db):
+        """Measure local -3/-30 dB crossings and fixed-margin band metrics.
 
-            passband_ripple = float(np.max(mag_db[pb_mask]) - np.min(mag_db[pb_mask])) \
-                if pb_mask.any() else 0.0
-            stopband_atten = float(-np.max(mag_db[sb_mask])) \
-                if sb_mask.any() else 0.0
+        The transition width for a two-edge filter is the widest edge.
+        A missing crossing or empty mask produces NaN rather than false zero.
+        """
+        nyq = spec.fs / 2
+        edges = [spec.cutoff]
+        if spec.filter_type in ("bandpass", "bandstop"):
+            edges.append(spec.cutoff_high)
+        pass_left = spec.filter_type in ("lowpass", "bandstop")
+        bounds = [0.0] + [(a + b) / 2 for a, b in zip(edges, edges[1:])] + [nyq]
+        widths = []
+        # A common mask margin per edge, independent of the selected window.
+        pb = np.zeros(len(w), dtype=bool)
+        sb = np.zeros(len(w), dtype=bool)
+        for i, (lo, hi) in enumerate(zip([0.0] + edges, edges + [nyq])):
+            left_margin = 0 if i == 0 else 0.15 * min(lo - ([0.0] + edges)[i-1], hi - lo)
+            right_margin = 0 if i == len(edges) else 0.15 * min(hi - lo, (edges + [nyq])[i+1] - hi)
+            mask = (w >= lo + left_margin) & (w <= hi - right_margin)
+            if pass_left == (i % 2 == 0):
+                pb |= mask
+            else:
+                sb |= mask
 
-            # Transition width: distance between -3 dB and -30 dB points (rough)
-            trans_width = max(0.0, (spec.cutoff_high - spec.cutoff)
-                              if spec.filter_type in ("bandpass", "bandstop")
-                              else spec.cutoff * 0.3)
-        except Exception:
-            passband_ripple, stopband_atten, trans_width = 0.0, 0.0, 0.0
+        def crossing(freq, response, level, edge):
+            indices = np.flatnonzero((response[:-1] >= level) & (response[1:] < level))
+            if not len(indices):
+                return np.nan
+            candidates = [freq[j] + (level - response[j]) /
+                          (response[j+1] - response[j]) * (freq[j+1] - freq[j])
+                          for j in indices]
+            return min(candidates, key=lambda x: abs(x - edge))
 
-        return passband_ripple, stopband_atten, trans_width
+        for i, edge in enumerate(edges):
+            mask = (w >= bounds[i]) & (w <= bounds[i+1])
+            freq, response = w[mask], mag_db[mask]
+            descending = pass_left == (i % 2 == 0)
+            if not descending:
+                freq, response = freq[::-1], response[::-1]
+            p = crossing(freq, response, -3, edge)
+            q = crossing(freq, response, -30, edge)
+            width = (q - p) if descending else (p - q)
+            widths.append(width if np.isfinite(width) and width >= 0 else np.nan)
+        return (
+            float(np.ptp(mag_db[pb])) if pb.any() else np.nan,
+            float(-np.max(mag_db[sb])) if sb.any() else np.nan,
+            float(max(widths)) if np.all(np.isfinite(widths)) else np.nan,
+        )
 
     def apply_filter(self, coefficients: np.ndarray,
                      signal: np.ndarray) -> np.ndarray:
